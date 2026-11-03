@@ -1,0 +1,2 @@
+- tag read/write buffer with only types that can cross the host/device boundary
+- fix escape hatch #1
