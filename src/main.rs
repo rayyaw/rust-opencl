@@ -1,86 +1,68 @@
-use std::{error::Error, ptr};
+use std::error::Error;
 
-use futures::future::try_join_all;
 use half::f16;
-use opencl3::{
-    command_queue::CommandQueue,
-    kernel::ExecuteKernel,
-    memory::{Buffer, CL_MEM_WRITE_ONLY},
-    types::{cl_half, cl_ulong},
-};
-use rand::random_range;
+use opencl3::command_queue::CommandQueue;
+use rand::RngExt;
 
-use crate::gpu::{
-    async_base::wait_for_event_async,
-    gpu::{get_context, get_kernel, read_buffer, write_buffer},
+use crate::{
+    bo::matrix::{DenseMatrix, Matrix},
+    gpu::gpu::get_context,
+    linalg::{
+        cpu_dense_matrix_manager::CpuDenseMatrixManager, dense_matrix_manager::DenseMatrixManager,
+        gpu_dense_matrix_manager::GpuDenseMatrixManager,
+    },
 };
 
+mod bo;
 mod gpu;
+mod linalg;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let context = get_context();
-    let kernel = get_kernel(&context, "vec_add", "kernel/vec_add.cl");
     let queue = CommandQueue::create_default(&context, 0).unwrap();
 
-    let vector_size = 32767;
+    let matrix_size = 3;
 
-    let first_host: Vec<cl_half> = (0..vector_size)
-        .map(|_| {
-            let random = random_range(0..32767) as f32;
-            let f16 = f16::from_f32(random);
-            return f16.to_bits();
-        })
+    let mut rng = rand::rng();
+
+    let first_data: Vec<f16> = (0..matrix_size * matrix_size)
+        .map(|_| f16::from_f32(rng.random_range(0.0..15.0)))
         .collect();
 
-    let second_host: Vec<cl_half> = (0..vector_size)
-        .map(|_| {
-            let random = random_range(0..32767) as f32;
-            let f16 = f16::from_f32(random);
-            return f16.to_bits();
-        })
+    let second_data: Vec<f16> = (0..matrix_size * matrix_size)
+        .map(|_| f16::from_f32(rng.random_range(0.0..15.0)))
         .collect();
 
-    let device_inputs = try_join_all(vec![
-        write_buffer(&context, &queue, &first_host),
-        write_buffer(&context, &queue, &second_host),
-    ])
-    .await
-    .expect("GPU memory write must succeed");
+    let first = DenseMatrix::new(&first_data, matrix_size, matrix_size);
+    let second = DenseMatrix::new(&second_data, matrix_size, matrix_size);
 
-    unsafe {
-        let output =
-            Buffer::<cl_half>::create(&context, CL_MEM_WRITE_ONLY, vector_size, ptr::null_mut())
-                .expect("Memory allocation must succeed");
+    let cpu_matrix_manager = CpuDenseMatrixManager::new();
+    let matrix_manager = GpuDenseMatrixManager::new(&context, &queue);
 
-        let block_size = 64;
-        let global_work_size = ((vector_size + block_size - 1) / block_size) * block_size;
+    let cpu_output = cpu_matrix_manager.dense_mm(&first, &second).await;
+    let output = matrix_manager.dense_mm(&first, &second).await;
 
-        println!("kernel execution started");
+    const FP16_EPSILON: f32 = 0.0009765625;
+    const TOLERANCE_ULPS: f32 = 1.0;
 
-        let execution = ExecuteKernel::new(&kernel)
-            .set_arg(&output)
-            .set_arg(&device_inputs[0])
-            .set_arg(&device_inputs[1])
-            .set_arg(&(vector_size as cl_ulong))
-            .set_local_work_size(block_size)
-            .set_global_work_size(global_work_size)
-            .enqueue_nd_range(&queue)?;
+    assert_eq!(cpu_output.get_row_count(), output.get_row_count());
+    assert_eq!(cpu_output.get_column_count(), output.get_column_count());
 
-        println!("kernel execution finished");
+    for (i, (cpu, gpu)) in cpu_output.raw().iter().zip(output.raw().iter()).enumerate() {
+        let cpu = cpu.to_f32();
+        let gpu = gpu.to_f32();
+        let tolerance = cpu.abs().max(gpu.abs()) * FP16_EPSILON * TOLERANCE_ULPS;
 
-        wait_for_event_async(execution).await?;
-
-        println!("kernel execution awaited");
-
-        let output_host: Vec<_> = read_buffer(&queue, &output)
-            .await?
-            .iter()
-            .map(|it| f16::from_bits(*it))
-            .collect();
-        // todo: emit GFLOPs
-
-        println!("OUTPUT 1 {:?} ============", output_host[1]);
+        assert!(
+            (cpu - gpu).abs() <= tolerance,
+            "Mismatch at index {}: CPU={}, GPU={}, diff={}, tolerance={}",
+            i,
+            cpu,
+            gpu,
+            (cpu - gpu).abs(),
+            tolerance
+        );
     }
 
     return Ok(());
