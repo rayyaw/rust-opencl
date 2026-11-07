@@ -1,12 +1,11 @@
 use std::error::Error;
 
 use half::f16;
-use opencl3::command_queue::CommandQueue;
+use manager::open_cl_manager::OpenClManager;
 use rand::RngExt;
 
 use crate::{
     bo::matrix::{DenseMatrix, Matrix},
-    gpu::gpu::get_context,
     linalg::{
         cpu_dense_matrix_manager::CpuDenseMatrixManager, dense_matrix_manager::DenseMatrixManager,
         gpu_dense_matrix_manager::GpuDenseMatrixManager,
@@ -16,11 +15,11 @@ use crate::{
 mod bo;
 mod gpu;
 mod linalg;
+mod manager;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let context = get_context();
-    let queue = CommandQueue::create_default(&context, 0).unwrap();
+    let open_cl_manager = OpenClManager::get();
 
     let matrix_size = 3;
 
@@ -38,7 +37,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let second = DenseMatrix::new(&second_data, matrix_size, matrix_size);
 
     let cpu_matrix_manager = CpuDenseMatrixManager::new();
-    let matrix_manager = GpuDenseMatrixManager::new(&context, &queue);
+    let matrix_manager = GpuDenseMatrixManager::new(open_cl_manager);
 
     let cpu_output = cpu_matrix_manager.dense_mm(&first, &second).await;
     let output = matrix_manager.dense_mm(&first, &second).await;
@@ -64,6 +63,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tolerance
         );
     }
+
+    println!("everything looks OK");
 
     return Ok(());
 }
