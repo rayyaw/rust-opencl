@@ -1,14 +1,21 @@
+use std::sync::{Arc, OnceLock};
+
 use half::f16;
 
 use crate::{
-    bo::matrix::{DenseMatrix, Matrix},
-    linalg::dense_matrix_manager::DenseMatrixManager,
+    bo::matrix::{DenseMatrix, Matrix}, manager::dense_matrix_manager::DenseMatrixManager,
 };
+
+static CPU_DENSE_MATRIX_MANAGER: OnceLock<Arc<CpuDenseMatrixManager>> = OnceLock::new();
 
 pub struct CpuDenseMatrixManager {}
 
 impl CpuDenseMatrixManager {
-    pub fn new() -> CpuDenseMatrixManager {
+    pub fn get() -> Arc<Self> {
+        return Arc::clone(CPU_DENSE_MATRIX_MANAGER.get_or_init(|| Arc::new(Self::new())));
+    }
+
+    fn new() -> CpuDenseMatrixManager {
         Self {}
     }
 }

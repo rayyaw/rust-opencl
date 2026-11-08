@@ -1,0 +1,186 @@
+use std::sync::{Arc, OnceLock};
+
+use futures::future::try_join_all;
+use half::f16;
+use opencl3::{
+    memory::{Buffer, CL_MEM_WRITE_ONLY},
+    types::{cl_half, cl_ulong},
+};
+
+use crate::{
+    bo::matrix::{DenseMatrix, Matrix}, manager::{dense_matrix_manager::DenseMatrixManager, open_cl_manager::OpenClManager},
+};
+
+static GPU_DENSE_MATRIX_MANAGER: OnceLock<Arc<GpuDenseMatrixManager>> = OnceLock::new();
+
+pub struct GpuDenseMatrixManager {
+    open_cl_manager: Arc<OpenClManager>,
+}
+
+impl GpuDenseMatrixManager {
+    const KERNEL_NAME: &str = "dense_mm";
+
+    pub fn get() -> Arc<Self> {
+        return Arc::clone(
+            GPU_DENSE_MATRIX_MANAGER.get_or_init(|| Arc::new(Self::new(OpenClManager::get()))),
+        );
+    }
+
+    pub fn new(open_cl_manager: Arc<OpenClManager>) -> GpuDenseMatrixManager {
+        open_cl_manager
+            .import_kernel(GpuDenseMatrixManager::KERNEL_NAME, "kernel/dense_mm.cl")
+            .expect("dense_mm kernel must be valid");
+
+        Self {
+            open_cl_manager: open_cl_manager,
+        }
+    }
+}
+
+impl DenseMatrixManager for GpuDenseMatrixManager {
+    async fn dense_mm(
+        &self,
+        first: &DenseMatrix<f16>,
+        second: &DenseMatrix<f16>,
+    ) -> DenseMatrix<f16> {
+        assert_eq!(first.get_column_count(), second.get_row_count());
+
+        let flat_first = first.raw();
+        let flat_second = second.raw();
+
+        let first_dim = first.get_row_count();
+        let second_dim = second.get_row_count();
+        let third_dim = second.get_column_count();
+
+        let device_inputs = try_join_all(vec![
+            self.open_cl_manager.send_to_device(&flat_first),
+            self.open_cl_manager.send_to_device(&flat_second),
+        ])
+        .await
+        .expect("GPU memory write must succeed");
+
+        let output: Buffer<cl_half> = unsafe {
+            self.open_cl_manager
+                .device_malloc(first_dim * third_dim, CL_MEM_WRITE_ONLY)
+                .expect("Memory allocation must succeed")
+        };
+
+        let block_size = 8;
+        let global_work_size = [
+            ((first_dim + block_size - 1) / block_size) * block_size,
+            ((third_dim + block_size - 1) / block_size) * block_size,
+        ];
+
+        println!("kernel execution started");
+
+        unsafe {
+            self.open_cl_manager
+                .execute_kernel(GpuDenseMatrixManager::KERNEL_NAME, |execute_kernel| {
+                    execute_kernel
+                        .set_arg(&output)
+                        .set_arg(&device_inputs[0])
+                        .set_arg(&device_inputs[1])
+                        .set_arg(&(first_dim as cl_ulong))
+                        .set_arg(&(second_dim as cl_ulong))
+                        .set_arg(&(third_dim as cl_ulong))
+                        .set_local_work_sizes(&[block_size, block_size])
+                        .set_global_work_sizes(&global_work_size);
+                })
+                .await
+                .expect("Kernel must execute successfully")
+        };
+
+        let output_host: Vec<_> = self
+            .open_cl_manager
+            .send_to_host(&output)
+            .await
+            .expect("Memory must copy from device to host successfully")
+            .iter()
+            .map(|it| f16::from_bits(*it))
+            .collect();
+
+        return DenseMatrix::new(&output_host, first_dim, third_dim);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use half::f16;
+    use rand::random_range;
+
+    use crate::{
+        bo::matrix::{DenseMatrix, Matrix}, manager::{
+            cpu_dense_matrix_manager::CpuDenseMatrixManager, dense_matrix_manager::DenseMatrixManager, gpu_dense_matrix_manager::GpuDenseMatrixManager,
+        },
+    };
+
+    fn random_f16_matrix(rows: usize, cols: usize) -> DenseMatrix<f16> {
+        let random_vector: Vec<f16> = (0..rows * cols)
+            .map(|_| f16::from_f32(random_range(0.0..15.0)))
+            .collect();
+
+        return DenseMatrix::new(&random_vector, rows, cols);
+    }
+
+    fn assert_matrix_eq(first: DenseMatrix<f16>, second: DenseMatrix<f16>) {
+        const FP16_EPSILON: f32 = 0.0009765625;
+        const TOLERANCE_ULPS: f32 = 2.0;
+
+        assert_eq!(first.get_row_count(), second.get_row_count());
+        assert_eq!(first.get_column_count(), second.get_column_count());
+
+        for (i, (item1, item2)) in first.raw().iter().zip(second.raw().iter()).enumerate() {
+            let item1 = item1.to_f32();
+            let item2 = item2.to_f32();
+            let tolerance = item1.abs().max(item2.abs()) * FP16_EPSILON * TOLERANCE_ULPS;
+
+            assert!(
+                (item1 - item2).abs() <= tolerance,
+                "Mismatch at index {}: item1={}, item2={}, diff={}, tolerance={}",
+                i,
+                item1,
+                item2,
+                (item1 - item2).abs(),
+                tolerance
+            );
+        }
+    }
+
+    async fn test_random_with_size(first_dim: usize, second_dim: usize, third_dim: usize) {
+        let first = random_f16_matrix(first_dim, second_dim);
+        let second = random_f16_matrix(second_dim, third_dim);
+
+        let cpu_matrix_manager = CpuDenseMatrixManager::get();
+        let gpu_matrix_manager = GpuDenseMatrixManager::get();
+
+        let cpu_output = cpu_matrix_manager.dense_mm(&first, &second).await;
+        let gpu_output = gpu_matrix_manager.dense_mm(&first, &second).await;
+
+        assert_matrix_eq(cpu_output, gpu_output);
+    }
+
+    #[tokio::test]
+    async fn test_small_square_matrix() {
+        test_random_with_size(3, 3, 3).await;
+    }
+
+    #[tokio::test]
+    async fn test_medium_square_matrix() {
+        test_random_with_size(15, 15, 15).await;
+    }
+
+    #[tokio::test]
+    async fn test_non_block_aligned() {
+        test_random_with_size(100, 100, 100).await;
+    }
+
+    #[tokio::test]
+    async fn test_non_square_matrix() {
+        test_random_with_size(25, 80, 37).await;
+    }
+
+    #[tokio::test]
+    async fn test_large() {
+        test_random_with_size(256, 256, 256).await;
+    }
+}
