@@ -4,7 +4,10 @@ use half::f16;
 use rand::RngExt;
 
 use crate::{
-    bo::matrix::DenseMatrix, manager::{dense_matrix_manager::DenseMatrixManager, gpu_dense_matrix_manager::GpuDenseMatrixManager},
+    bo::matrix::DenseMatrix,
+    manager::{
+        dense_matrix_manager::DenseMatrixManager, gpu_dense_matrix_manager::GpuDenseMatrixManager,
+    },
 };
 
 mod bo;

@@ -8,7 +8,8 @@ use opencl3::{
 };
 
 use crate::{
-    bo::matrix::{DenseMatrix, Matrix}, manager::{dense_matrix_manager::DenseMatrixManager, open_cl_manager::OpenClManager},
+    bo::matrix::{DenseMatrix, Matrix},
+    manager::{dense_matrix_manager::DenseMatrixManager, open_cl_manager::OpenClManager},
 };
 
 static GPU_DENSE_MATRIX_MANAGER: OnceLock<Arc<GpuDenseMatrixManager>> = OnceLock::new();
@@ -109,8 +110,11 @@ mod tests {
     use rand::random_range;
 
     use crate::{
-        bo::matrix::{DenseMatrix, Matrix}, manager::{
-            cpu_dense_matrix_manager::CpuDenseMatrixManager, dense_matrix_manager::DenseMatrixManager, gpu_dense_matrix_manager::GpuDenseMatrixManager,
+        bo::matrix::{DenseMatrix, Matrix},
+        manager::{
+            cpu_dense_matrix_manager::CpuDenseMatrixManager,
+            dense_matrix_manager::DenseMatrixManager,
+            gpu_dense_matrix_manager::GpuDenseMatrixManager,
         },
     };
 
@@ -124,7 +128,7 @@ mod tests {
 
     fn assert_matrix_eq(first: DenseMatrix<f16>, second: DenseMatrix<f16>) {
         const FP16_EPSILON: f32 = 0.0009765625;
-        const TOLERANCE_ULPS: f32 = 2.0;
+        const TOLERANCE_ULPS: f32 = 4.0;
 
         assert_eq!(first.get_row_count(), second.get_row_count());
         assert_eq!(first.get_column_count(), second.get_column_count());

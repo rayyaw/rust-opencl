@@ -3,7 +3,8 @@ use std::sync::{Arc, OnceLock};
 use half::f16;
 
 use crate::{
-    bo::matrix::{DenseMatrix, Matrix}, manager::dense_matrix_manager::DenseMatrixManager,
+    bo::matrix::{DenseMatrix, Matrix},
+    manager::dense_matrix_manager::DenseMatrixManager,
 };
 
 static CPU_DENSE_MATRIX_MANAGER: OnceLock<Arc<CpuDenseMatrixManager>> = OnceLock::new();

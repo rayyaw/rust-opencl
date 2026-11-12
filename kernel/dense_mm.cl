@@ -17,8 +17,8 @@ kernel void dense_mm(
     if (i >= first_dim || j >= third_dim) return;
 
     for (ulong k = 0; k < second_dim; k++) {
-        cell_result += first[i * first_dim + k] * second[k * second_dim + j];
+        cell_result += first[i * second_dim + k] * second[k * third_dim + j];
     }
 
-    result[i * first_dim + j] = cell_result;
+    result[i * third_dim + j] = cell_result;
 }

@@ -9,14 +9,16 @@ use opencl3::{
 
 // Called by the OpenCL implementation when the event completes.
 extern "C" fn event_callback(event: cl_event, execution_status: cl_int, user_data: *mut c_void) {
-    unsafe {
+    let sender = unsafe {
         // Recover ownership of the sender.
-        let sender = Box::from_raw(user_data as *mut oneshot::Sender<cl_int>);
+        Box::from_raw(user_data as *mut oneshot::Sender<cl_int>)
+    };
 
-        // Notify the awaiting Rust Future.
-        let _ = sender.send(execution_status);
+    // Notify the awaiting Rust Future.
+    let _ = sender.send(execution_status);
 
-        // Release the event reference retained during registration.
+    // Release the event reference retained during registration.
+    unsafe {
         let _ = release_event(event);
     }
 }
