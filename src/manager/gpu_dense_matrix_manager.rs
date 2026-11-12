@@ -55,6 +55,7 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         let second_dim = second.get_row_count();
         let third_dim = second.get_column_count();
 
+        // TODO: check if we can transpose one matrix efficiently for faster performance
         let device_inputs = try_join_all(vec![
             self.open_cl_manager.send_to_device(&flat_first),
             self.open_cl_manager.send_to_device(&flat_second),
@@ -68,7 +69,8 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .expect("Memory allocation must succeed")
         };
 
-        let block_size = 8;
+        // Peak performance so far: 16x16 block (w/ shared memory): 500 GFLOP/s
+        let block_size = 16;
         let global_work_size = [
             ((first_dim + block_size - 1) / block_size) * block_size,
             ((third_dim + block_size - 1) / block_size) * block_size,
@@ -178,9 +180,21 @@ mod tests {
     async fn test_small_square_matrix() {
         test_random_with_size(3, 3, 3).await;
     }
+    
+    #[tokio::test]
+    async fn test_medium_square_aligned_matrix() {
+        test_random_with_size(64, 64, 64).await;
+    }
 
     #[tokio::test]
-    async fn test_medium_square_matrix() {
+    async fn test_medium_square_partially_aligned_matrix() {
+        test_random_with_size(15, 64, 64).await;
+        test_random_with_size(64, 15, 64).await;
+        test_random_with_size(64, 64, 15).await;
+    }
+
+    #[tokio::test]
+    async fn test_medium_square_non_aligned_matrix() {
         test_random_with_size(15, 15, 15).await;
     }
 
@@ -190,7 +204,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_non_square_matrix() {
+    async fn test_non_square_aligned_matrix() {
+        test_random_with_size(8, 16, 32).await;
+    }
+
+    #[tokio::test]
+    async fn test_non_square_non_aligned_matrix() {
         test_random_with_size(25, 80, 37).await;
     }
 
