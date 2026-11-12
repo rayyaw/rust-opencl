@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use env_logger::{Env, Target};
 use half::f16;
 use rand::RngExt;
 
@@ -16,7 +17,13 @@ mod manager;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let matrix_size = 3;
+    env_logger::Builder::from_env(
+        Env::default().default_filter_or("debug")
+    )
+    .target(Target::Stdout)
+    .init();
+
+    let matrix_size = 5000;
 
     let mut rng = rand::rng();
 

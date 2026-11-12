@@ -1,7 +1,8 @@
-use std::sync::{Arc, OnceLock};
+use std::{sync::{Arc, OnceLock}, time::Instant};
 
 use futures::future::try_join_all;
 use half::f16;
+use log::debug;
 use opencl3::{
     memory::{Buffer, CL_MEM_WRITE_ONLY},
     types::{cl_half, cl_ulong},
@@ -19,6 +20,7 @@ pub struct GpuDenseMatrixManager {
 }
 
 impl GpuDenseMatrixManager {
+    const ONE_BILLION: f64 = 1_000_000_000.0;
     const KERNEL_NAME: &str = "dense_mm";
 
     pub fn get() -> Arc<Self> {
@@ -72,7 +74,9 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
             ((third_dim + block_size - 1) / block_size) * block_size,
         ];
 
-        println!("kernel execution started");
+        debug!("kernel execution started");
+
+        let entry_time = Instant::now();
 
         unsafe {
             self.open_cl_manager
@@ -90,6 +94,13 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .await
                 .expect("Kernel must execute successfully")
         };
+
+        let execution_time = entry_time.elapsed();
+        let flops = first_dim * second_dim * third_dim;
+
+        let gflops_per_s = (flops as f64) / execution_time.as_secs_f64() / GpuDenseMatrixManager::ONE_BILLION;
+        debug!("Execution time: {:?}", execution_time);
+        debug!("Raw GFLOP/s: {gflops_per_s}");
 
         let output_host: Vec<_> = self
             .open_cl_manager
