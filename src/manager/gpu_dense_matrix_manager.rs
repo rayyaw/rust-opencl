@@ -87,10 +87,10 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .expect("Memory allocation must succeed")
         };
 
-        // Peak performance so far: 16x16 block (w/ shared memory): 580 GFLOP/s
+        // Peak performance so far: 16x16 block (w/ shared memory): 590 GFLOP/s
         let global_work_size = [
-            ((first_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
             ((third_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            ((first_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
         ];
 
         debug!("kernel execution started");
@@ -204,7 +204,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_medium_square_partially_aligned_matrix() {
+    async fn test_medium_non_square_partially_aligned_matrix() {
         test_random_with_size(15, 64, 64).await;
         test_random_with_size(64, 15, 64).await;
         test_random_with_size(64, 64, 15).await;
