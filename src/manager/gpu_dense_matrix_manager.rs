@@ -1,4 +1,4 @@
-use std::{sync::{Arc, OnceLock}, time::Instant};
+use std::{collections::HashMap, sync::{Arc, OnceLock}, time::Instant};
 
 use futures::future::try_join_all;
 use half::f16;
@@ -23,6 +23,12 @@ impl GpuDenseMatrixManager {
     const ONE_BILLION: f64 = 1_000_000_000.0;
     const KERNEL_NAME: &str = "dense_mm";
 
+    const OPEN_CL_BLOCK_SIZE_KEY: &str = "BLOCK_WIDTH";
+    const KERNEL_BLOCK_WIDTH: usize = 16;
+
+    const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
+    const OPEN_CL_DATATYPE_VAL: &str = "half";
+
     pub fn get() -> Arc<Self> {
         return Arc::clone(
             GPU_DENSE_MATRIX_MANAGER.get_or_init(|| Arc::new(Self::new(OpenClManager::get()))),
@@ -30,8 +36,20 @@ impl GpuDenseMatrixManager {
     }
 
     pub fn new(open_cl_manager: Arc<OpenClManager>) -> GpuDenseMatrixManager {
+        let stringified_block_width = GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH.to_string();
+
+        let kernel_defines: HashMap<&str, &str> = HashMap::from([
+            (GpuDenseMatrixManager::OPEN_CL_BLOCK_SIZE_KEY, stringified_block_width.as_ref()),
+            (GpuDenseMatrixManager::OPEN_CL_DATATYPE_KEY, GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL),
+        ]);
+
         open_cl_manager
-            .import_kernel(GpuDenseMatrixManager::KERNEL_NAME, "kernel/dense_mm.cl")
+            .import_kernel(
+                GpuDenseMatrixManager::KERNEL_NAME, 
+                "kernel/dense_mm.cl",
+                "",
+                &kernel_defines,
+            )
             .expect("dense_mm kernel must be valid");
 
         Self {
@@ -69,11 +87,10 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .expect("Memory allocation must succeed")
         };
 
-        // Peak performance so far: 16x16 block (w/ shared memory): 500 GFLOP/s
-        let block_size = 16;
+        // Peak performance so far: 16x16 block (w/ shared memory): 580 GFLOP/s
         let global_work_size = [
-            ((first_dim + block_size - 1) / block_size) * block_size,
-            ((third_dim + block_size - 1) / block_size) * block_size,
+            ((first_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            ((third_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
         ];
 
         debug!("kernel execution started");
@@ -90,7 +107,7 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                         .set_arg(&(first_dim as cl_ulong))
                         .set_arg(&(second_dim as cl_ulong))
                         .set_arg(&(third_dim as cl_ulong))
-                        .set_local_work_sizes(&[block_size, block_size])
+                        .set_local_work_sizes(&[GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH, GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH])
                         .set_global_work_sizes(&global_work_size);
                 })
                 .await

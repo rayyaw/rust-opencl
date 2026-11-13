@@ -1,11 +1,15 @@
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
 
-#define BLOCK_WIDTH 16
+#ifndef RUST_AUTO_COMPILE
+    // Retained for syntax highlighting
+    #define BLOCK_WIDTH 16
+    #define FLOAT_T half
+#endif
 
 kernel void dense_mm(
-    global half *result,
-    global half *first,
-    global half *second,
+    global FLOAT_T *result,
+    constant FLOAT_T *first,
+    constant FLOAT_T *second,
 
     const ulong first_dim,
     const ulong second_dim,
@@ -17,22 +21,26 @@ kernel void dense_mm(
     const size_t local_x = get_local_id(0);
     const size_t local_y = get_local_id(1);
 
-    // FIXME: try larger tiles with N inserts per thread
-    __local half first_tile[BLOCK_WIDTH][BLOCK_WIDTH];
-    __local half second_tile[BLOCK_WIDTH][BLOCK_WIDTH];
+    local FLOAT_T first_tile[BLOCK_WIDTH][BLOCK_WIDTH];
+    local FLOAT_T second_tile[BLOCK_WIDTH][BLOCK_WIDTH];
 
-    half cell_result = 0;
+    FLOAT_T cell_result = 0;
 
     for (size_t k = 0; k < second_dim; k += BLOCK_WIDTH) {
-        first_tile[local_x][local_y] = 0;
-        second_tile[local_x][local_y] = 0;
-
         if (i < first_dim && k + local_y < second_dim) {
             first_tile[local_x][local_y] = first[i * second_dim + k + local_y];
+        } else {
+            first_tile[local_x][local_y] = 0;
         }
 
+        // These are being scheduled in different warps
+        // -> inefficient memory pattern
+        // option 1: transpose the matrix
+        // option 2: read it in a different order
         if (j < third_dim && k + local_x < second_dim) {
             second_tile[local_x][local_y] = second[(k + local_x) * third_dim + j];
+        } else {
+            second_tile[local_x][local_y] = 0;
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);

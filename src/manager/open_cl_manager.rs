@@ -4,6 +4,7 @@ use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::{fs, ptr};
 
+use log::trace;
 use opencl3::command_queue::CommandQueue;
 use opencl3::context::Context;
 use opencl3::device::{CL_DEVICE_TYPE_GPU, Device, get_all_devices};
@@ -60,14 +61,17 @@ impl OpenClManager {
         &self,
         kernel_name: &str,
         source_file: &str,
+        compiler_args: &str,
+        define_args: &HashMap<&str, &str>,
     ) -> Result<(), Box<dyn Error>> {
         if self.kernels.lock().unwrap().contains_key(kernel_name) {
             return Ok(());
         }
 
-        let source_code = fs::read_to_string(source_file)?;
+        let raw_source_code = fs::read_to_string(source_file)?;
+        let source_code = self.add_defines_to_source_code(&raw_source_code, define_args);
 
-        let program = Program::create_and_build_from_source(&self.context, &source_code, "")?;
+        let program = Program::create_and_build_from_source(&self.context, &source_code, compiler_args)?;
 
         let kernel = Kernel::create(&program, kernel_name)?;
         self.kernels
@@ -76,6 +80,25 @@ impl OpenClManager {
             .insert(kernel_name.to_owned(), kernel);
 
         return Ok(());
+    }
+
+    fn add_defines_to_source_code(
+        &self,
+        source_code: &str,
+        define_args: &HashMap<&str, &str>,
+    ) -> String {
+        let mut complete_program = "".to_owned();
+
+        complete_program += "#define RUST_AUTO_COMPILE true\n";
+
+        define_args.iter().for_each(|(key, val)| {
+            complete_program += &format!("#define {key} {val}\n");
+        });
+
+        complete_program += source_code;
+        trace!("Complete program: {}", complete_program);
+
+        return complete_program;
     }
 
     pub async unsafe fn execute_kernel(
@@ -154,7 +177,7 @@ mod tests {
     use half::f16;
     use opencl3::{memory::CL_MEM_WRITE_ONLY, types::cl_ulong};
     use rand::random_range;
-    use std::sync::{Arc, LazyLock};
+    use std::{collections::HashMap, sync::{Arc, LazyLock}};
 
     use crate::manager::open_cl_manager::OpenClManager;
 
@@ -181,7 +204,7 @@ mod tests {
     #[tokio::test]
     async fn basic_kernel_with_malloc() {
         OPEN_CL_MANAGER
-            .import_kernel("basic", "testdata/kernel/basic.cl")
+            .import_kernel("basic", "testdata/kernel/basic.cl", "", &HashMap::new())
             .expect("Kernel import must succeed");
 
         let device = unsafe { OPEN_CL_MANAGER.device_malloc::<usize>(100, CL_MEM_WRITE_ONLY) }
@@ -204,5 +227,40 @@ mod tests {
             .expect("Device -> Host copy must succeed");
 
         assert!(host.iter().all(|it| *it == 1));
+    }
+
+    #[tokio::test]
+    async fn test_custom_arguments() {
+        OPEN_CL_MANAGER
+            .import_kernel(
+                "with_arguments", 
+                "testdata/kernel/with_arguments.cl",
+                "",
+                &HashMap::from([
+                    ("RESULT_VALUE", "10")
+                ])
+            )
+            .expect("Kernel import must succeed");
+
+        let device = unsafe { OPEN_CL_MANAGER.device_malloc::<usize>(100, CL_MEM_WRITE_ONLY) }
+            .expect("device_malloc must succeed");
+
+        unsafe {
+            OPEN_CL_MANAGER.execute_kernel("with_arguments", |execute_kernel| {
+                execute_kernel
+                    .set_arg(&device)
+                    .set_arg(&(100 as cl_ulong))
+                    .set_global_work_size(100);
+            })
+        }
+        .await
+        .expect("Kernel execution must succeed");
+
+        let host: Vec<usize> = OPEN_CL_MANAGER
+            .send_to_host(&device)
+            .await
+            .expect("Device -> Host copy must succeed");
+
+        assert!(host.iter().all(|it| *it == 10));
     }
 }
