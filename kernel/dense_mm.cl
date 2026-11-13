@@ -29,18 +29,18 @@ kernel void dense_mm(
     for (size_t k = 0; k < second_dim; k += BLOCK_WIDTH) {
         // First matrix: reversed loading
         if (j < first_dim && k + local_x < second_dim) {
-            first_tile[local_x][local_y] =
+            first_tile[local_y][local_x] =
                 first[j * second_dim + k + local_x];
         } else {
-            first_tile[local_x][local_y] = 0;
+            first_tile[local_y][local_x] = 0;
         }
 
         // Second matrix: non-reversed loading
         if (i < third_dim && k + local_y < second_dim) {
-            second_tile[local_x][local_y] =
+            second_tile[local_y][local_x] =
                 second[(k + local_y) * third_dim + i];
         } else {
-            second_tile[local_x][local_y] = 0;
+            second_tile[local_y][local_x] = 0;
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
@@ -50,8 +50,8 @@ kernel void dense_mm(
 
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
             cell_result +=
-                first_tile[local_k][local_y] *
-                second_tile[local_x][local_k];
+                first_tile[local_y][local_k] *
+                second_tile[local_k][local_x];
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);

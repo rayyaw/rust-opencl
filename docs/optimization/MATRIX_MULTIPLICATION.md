@@ -16,3 +16,9 @@ The following compiler options were tried, but provided a downgrade in performan
 
 - -cl-fast-relaxed-math: Relaxes floating-point accuracy constraints. (570 -> 430 GFLOP/s)
 - -cl-unsafe-math-optimizations: Enables less conservative math transformations. (570 -> 420 GFLOP/s)
+
+## Memory patterns
+Tested the following access patterns:
+
+1. Every combination of transposed and non-transposed accesses to both matrices
+2. Every combination of transposed and non-transposed accesses to the shared memory tiles

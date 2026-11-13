@@ -73,7 +73,6 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         let second_dim = second.get_row_count();
         let third_dim = second.get_column_count();
 
-        // TODO: check if we can transpose one matrix efficiently for faster performance
         let device_inputs = try_join_all(vec![
             self.open_cl_manager.send_to_device(&flat_first),
             self.open_cl_manager.send_to_device(&flat_second),
@@ -87,7 +86,7 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .expect("Memory allocation must succeed")
         };
 
-        // Peak performance so far: 16x16 block (w/ shared memory): 590 GFLOP/s
+        // Peak performance so far: 16x16 block (w/ shared memory): 730 GFLOP/s
         let global_work_size = [
             ((third_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
             ((first_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
