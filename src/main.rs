@@ -41,7 +41,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let matrix_manager = GpuDenseMatrixManager::get();
 
     let _ = matrix_manager.dense_mm(&first, &second).await;
-
     println!("passed");
 
     return Ok(());

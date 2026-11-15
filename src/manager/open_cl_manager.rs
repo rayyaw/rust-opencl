@@ -4,7 +4,7 @@ use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::{fs, ptr};
 
-use log::trace;
+use log::{debug, trace};
 use opencl3::command_queue::CommandQueue;
 use opencl3::context::Context;
 use opencl3::device::{CL_DEVICE_TYPE_GPU, Device, get_all_devices};
@@ -39,6 +39,11 @@ impl OpenClManager {
             })
             .max_by_key(|device| device.max_compute_units().unwrap_or(0))
             .expect("There should be at least one available GPU");
+
+        debug!("Vendor: {:?}", device.vendor());
+        debug!("Device: {:?}", device.name());
+        debug!("Driver: {:?}", device.driver_version());
+        debug!("OpenCL version: {:?}", device.version());
 
         let context = Context::from_device(&device).expect("Failed to create context");
 

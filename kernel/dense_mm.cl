@@ -25,39 +25,75 @@ kernel void dense_mm(
     local FLOAT_T first_tile[OUTPUT_WIDTH * BLOCK_WIDTH][OUTPUT_WIDTH * BLOCK_WIDTH];
     local FLOAT_T second_tile[OUTPUT_WIDTH * BLOCK_WIDTH][OUTPUT_WIDTH * BLOCK_WIDTH];
 
-    private FLOAT_T cell_results[OUTPUT_WIDTH][OUTPUT_WIDTH];
-
-    // TODO: test manual loop unrolling
-    for (size_t output_i = 0; output_i < OUTPUT_WIDTH; output_i++) {
-        for (size_t output_j = 0; output_j < OUTPUT_WIDTH; output_j++) {
-            cell_results[output_i][output_j] = 0;
-        }
-    }
+    FLOAT_T c00 = 0;
+    FLOAT_T c01 = 0;
+    FLOAT_T c10 = 0;
+    FLOAT_T c11 = 0;
 
     for (size_t k = 0; k < second_dim; k += BLOCK_WIDTH * OUTPUT_WIDTH) {
-        for (size_t output_i = 0; output_i < OUTPUT_WIDTH; output_i++) {
-            for (size_t output_j = 0; output_j < OUTPUT_WIDTH; output_j++) {
-                size_t effective_x = i * OUTPUT_WIDTH + output_i;
-                size_t effective_y = j * OUTPUT_WIDTH + output_j;
+        // Base coordinates
+        size_t base_x = i * OUTPUT_WIDTH;
+        size_t base_y = j * OUTPUT_WIDTH;
 
-                size_t tile_y = local_y * OUTPUT_WIDTH + output_j;
-                size_t tile_x = local_x * OUTPUT_WIDTH + output_i;
-                // First matrix: reversed loading
-                if (effective_y < first_dim && k + tile_x < second_dim) {
-                    first_tile[tile_y][tile_x] =
-                        first[effective_y * second_dim + k + tile_x];
-                } else {
-                    first_tile[tile_y][tile_x] = 0;
-                }
+        size_t base_tile_x = local_x * OUTPUT_WIDTH;
+        size_t base_tile_y = local_y * OUTPUT_WIDTH;
 
-                // Second matrix: non-reversed loading
-                if (effective_x < third_dim && k + tile_y < second_dim) {
-                    second_tile[tile_y][tile_x] =
-                        second[(k + tile_y) * third_dim + effective_x];
-                } else {
-                    second_tile[tile_y][tile_x] = 0;
-                }
-            }
+        // First matrix: reversed loading
+        {
+            size_t x = base_tile_x;
+            size_t y = base_tile_y;
+
+            size_t effective_y = base_y;
+
+            if (effective_y < first_dim && k + x < second_dim)
+                first_tile[y][x] = first[effective_y * second_dim + k + x];
+            else
+                first_tile[y][x] = 0;
+
+            if (effective_y < first_dim && k + x + 1 < second_dim)
+                first_tile[y][x + 1] = first[effective_y * second_dim + k + x + 1];
+            else
+                first_tile[y][x + 1] = 0;
+
+            effective_y++;
+
+            if (effective_y < first_dim && k + x < second_dim)
+                first_tile[y + 1][x] = first[effective_y * second_dim + k + x];
+            else
+                first_tile[y + 1][x] = 0;
+
+            if (effective_y < first_dim && k + x + 1 < second_dim)
+                first_tile[y + 1][x + 1] = first[effective_y * second_dim + k + x + 1];
+            else
+                first_tile[y + 1][x + 1] = 0;
+        }
+
+        // Second matrix: non-reversed loading
+        {
+            size_t x = base_tile_x;
+            size_t y = base_tile_y;
+
+            size_t effective_x = base_x;
+
+            if (effective_x < third_dim && k + y < second_dim)
+                second_tile[y][x] = second[(k + y) * third_dim + effective_x];
+            else
+                second_tile[y][x] = 0;
+
+            if (effective_x + 1 < third_dim && k + y < second_dim)
+                second_tile[y][x + 1] = second[(k + y) * third_dim + effective_x + 1];
+            else
+                second_tile[y][x + 1] = 0;
+
+            if (effective_x < third_dim && k + y + 1 < second_dim)
+                second_tile[y + 1][x] = second[(k + y + 1) * third_dim + effective_x];
+            else
+                second_tile[y + 1][x] = 0;
+
+            if (effective_x + 1 < third_dim && k + y + 1 < second_dim)
+                second_tile[y + 1][x + 1] = second[(k + y + 1) * third_dim + effective_x + 1];
+            else
+                second_tile[y + 1][x + 1] = 0;
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
@@ -66,26 +102,39 @@ kernel void dense_mm(
             min((size_t)BLOCK_WIDTH * OUTPUT_WIDTH, second_dim - k);
 
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
-            for (size_t output_i = 0; output_i < OUTPUT_WIDTH; output_i++) {
-                for (size_t output_j = 0; output_j < OUTPUT_WIDTH; output_j++) {
-                    cell_results[output_i][output_j] +=
-                        first_tile[local_y * OUTPUT_WIDTH + output_j][local_k] *
-                        second_tile[local_k][local_x * OUTPUT_WIDTH + output_i];
-                }
-            }
+            FLOAT_T a0 =
+                first_tile[local_y * OUTPUT_WIDTH][local_k];
+
+            FLOAT_T a1 =
+                first_tile[local_y * OUTPUT_WIDTH + 1][local_k];
+
+            FLOAT_T b0 =
+                second_tile[local_k][local_x * OUTPUT_WIDTH];
+
+            FLOAT_T b1 =
+                second_tile[local_k][local_x * OUTPUT_WIDTH + 1];
+
+            c00 += a0 * b0;
+            c01 += a0 * b1;
+            c10 += a1 * b0;
+            c11 += a1 * b1;
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
     }
     
-    for (size_t output_i = 0; output_i < OUTPUT_WIDTH; output_i++) {
-        for (size_t output_j = 0; output_j < OUTPUT_WIDTH; output_j++) {
-            size_t effective_x = i * OUTPUT_WIDTH + output_i;
-            size_t effective_y = j * OUTPUT_WIDTH + output_j;
+    size_t x = i * OUTPUT_WIDTH;
+    size_t y = j * OUTPUT_WIDTH;
 
-            if (effective_x < third_dim && effective_y < first_dim) {
-                result[effective_y * third_dim + effective_x] = cell_results[output_i][output_j];
-            }
-        }
-    }
+    if (x < third_dim && y < first_dim)
+        result[y * third_dim + x] = c00;
+
+    if (x + 1 < third_dim && y < first_dim)
+        result[y * third_dim + x + 1] = c01;
+
+    if (x < third_dim && y + 1 < first_dim)
+        result[(y + 1) * third_dim + x] = c10;
+
+    if (x + 1 < third_dim && y + 1 < first_dim)
+        result[(y + 1) * third_dim + x + 1] = c11;
 }

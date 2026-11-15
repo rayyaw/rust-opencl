@@ -92,7 +92,6 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
                 .expect("Memory allocation must succeed")
         };
 
-        // Peak performance so far: 16x16 block (w/ shared memory): 730 GFLOP/s
         let global_work_size = [
             div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
             div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
@@ -120,7 +119,7 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         };
 
         let execution_time = entry_time.elapsed();
-        let flops = first_dim * second_dim * third_dim;
+        let flops = 2 * first_dim * second_dim * third_dim;
 
         let gflops_per_s = (flops as f64) / execution_time.as_secs_f64() / GpuDenseMatrixManager::ONE_BILLION;
         debug!("Execution time: {:?}", execution_time);
