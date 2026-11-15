@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .target(Target::Stdout)
     .init();
 
-    let matrix_size = 5000;
+    let matrix_size = 8192;
 
     let mut rng = rand::rng();
 

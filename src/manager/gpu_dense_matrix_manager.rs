@@ -7,6 +7,7 @@ use opencl3::{
     memory::{Buffer, CL_MEM_WRITE_ONLY},
     types::{cl_half, cl_ulong},
 };
+use num::integer::div_ceil;
 
 use crate::{
     bo::matrix::{DenseMatrix, Matrix},
@@ -26,6 +27,9 @@ impl GpuDenseMatrixManager {
     const OPEN_CL_BLOCK_SIZE_KEY: &str = "BLOCK_WIDTH";
     const KERNEL_BLOCK_WIDTH: usize = 16;
 
+    const OPEN_CL_OUTPUT_WIDTH_KEY: &str = "OUTPUT_WIDTH";
+    const KERNEL_OUTPUT_WIDTH: usize = 2;
+
     const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
     const OPEN_CL_DATATYPE_VAL: &str = "half";
 
@@ -37,9 +41,11 @@ impl GpuDenseMatrixManager {
 
     pub fn new(open_cl_manager: Arc<OpenClManager>) -> GpuDenseMatrixManager {
         let stringified_block_width = GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH.to_string();
+        let stringified_output_width = GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH.to_string();
 
         let kernel_defines: HashMap<&str, &str> = HashMap::from([
             (GpuDenseMatrixManager::OPEN_CL_BLOCK_SIZE_KEY, stringified_block_width.as_ref()),
+            (GpuDenseMatrixManager::OPEN_CL_OUTPUT_WIDTH_KEY, stringified_output_width.as_ref()),
             (GpuDenseMatrixManager::OPEN_CL_DATATYPE_KEY, GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL),
         ]);
 
@@ -88,11 +94,11 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
 
         // Peak performance so far: 16x16 block (w/ shared memory): 730 GFLOP/s
         let global_work_size = [
-            ((third_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
-            ((first_dim + GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH - 1) / GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
         ];
 
-        debug!("kernel execution started");
+        debug!("kernel execution started with global work size of {:?}. m = {first_dim}, k = {second_dim}, n = {third_dim}", global_work_size);
 
         let entry_time = Instant::now();
 
@@ -191,10 +197,20 @@ mod tests {
 
         assert_matrix_eq(cpu_output, gpu_output);
     }
+    
+    #[tokio::test]
+    async fn test_small_square_two_matrix() {
+        test_random_with_size(2, 2, 2).await;
+    }
 
     #[tokio::test]
-    async fn test_small_square_matrix() {
+    async fn test_small_square_three_matrix() {
         test_random_with_size(3, 3, 3).await;
+    }
+
+    #[tokio::test]
+    async fn test_small_square_four_matrix() {
+        test_random_with_size(4, 4, 4).await;
     }
     
     #[tokio::test]

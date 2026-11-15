@@ -22,3 +22,5 @@ Tested the following access patterns:
 
 1. Every combination of transposed and non-transposed accesses to both matrices
 2. Every combination of transposed and non-transposed accesses to the shared memory tiles
+
+Transposing the shared memory tile specifically caused performance to increase from 610 to 730 GFLOP/s.
