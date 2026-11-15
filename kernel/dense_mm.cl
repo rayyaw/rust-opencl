@@ -101,6 +101,7 @@ kernel void dense_mm(
         size_t remaining_dim =
             min((size_t)BLOCK_WIDTH * OUTPUT_WIDTH, second_dim - k);
 
+        #pragma unroll 4
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
             FLOAT_T a0 =
                 first_tile[local_y * OUTPUT_WIDTH][local_k];

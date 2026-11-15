@@ -24,3 +24,11 @@ Tested the following access patterns:
 2. Every combination of transposed and non-transposed accesses to the shared memory tiles
 
 Transposing the shared memory tile specifically caused performance to increase from 610 to 730 GFLOP/s.
+
+## Register tiling
+
+Tested only 2x2 tiling.
+
+## Loop unrolling
+
+Unrolled all shared memory loads. Tested #pragma unroll on the actual multiplication loop, the best value found was 4
