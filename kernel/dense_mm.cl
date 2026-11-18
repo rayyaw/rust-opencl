@@ -3,7 +3,7 @@
 #ifndef RUST_AUTO_COMPILE
     // Retained for syntax highlighting
     #define BLOCK_WIDTH 16
-    #define OUTPUT_WIDTH 4
+    #define OUTPUT_WIDTH 8
     #define FLOAT_T half
 #endif
 
@@ -29,6 +29,13 @@ kernel void dense_mm(
     local FLOAT_T second_tile[OUTPUT_WIDTH * BLOCK_WIDTH][OUTPUT_WIDTH * BLOCK_WIDTH];
     
     private FLOAT_T c[OUTPUT_WIDTH][OUTPUT_WIDTH];
+    #pragma unroll
+    for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+        #pragma unroll
+        for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
+            c[dx][dy] = 0;
+        }
+    }
 
     for (size_t k = 0; k < second_dim; k += BLOCK_WIDTH * OUTPUT_WIDTH) {
         // First matrix: reversed loading
@@ -81,11 +88,12 @@ kernel void dense_mm(
                 b[dx] = second_tile[local_k][base_tile_x + dx];
             }
 
+            // FIXME: this is wrong when OUTPUT_WIDTH != 2
             #pragma unroll
             for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
                 #pragma unroll
                 for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
-                    c[dx][dy] += a[dx] * b[dy];
+                    c[dy][dx] += a[dy] * b[dx];
                 }
             }
         }

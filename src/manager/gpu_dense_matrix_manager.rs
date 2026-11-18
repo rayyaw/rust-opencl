@@ -21,14 +21,14 @@ pub struct GpuDenseMatrixManager {
 }
 
 impl GpuDenseMatrixManager {
-    const ONE_BILLION: f64 = 1_000_000_000.0;
+    const ONE_TRILLION: f64 = 1_000_000_000_000.0;
     const KERNEL_NAME: &str = "dense_mm";
 
     const OPEN_CL_BLOCK_SIZE_KEY: &str = "BLOCK_WIDTH";
     const KERNEL_BLOCK_WIDTH: usize = 16;
 
     const OPEN_CL_OUTPUT_WIDTH_KEY: &str = "OUTPUT_WIDTH";
-    const KERNEL_OUTPUT_WIDTH: usize = 4;
+    const KERNEL_OUTPUT_WIDTH: usize = 8;
 
     const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
     const OPEN_CL_DATATYPE_VAL: &str = "half";
@@ -121,9 +121,9 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         let execution_time = entry_time.elapsed();
         let flops = 2 * first_dim * second_dim * third_dim;
 
-        let gflops_per_s = (flops as f64) / execution_time.as_secs_f64() / GpuDenseMatrixManager::ONE_BILLION;
+        let tflops_per_s = (flops as f64) / execution_time.as_secs_f64() / GpuDenseMatrixManager::ONE_TRILLION;
         debug!("Execution time: {:?}", execution_time);
-        debug!("Raw GFLOP/s: {gflops_per_s}");
+        debug!("Raw TFLOP/s: {tflops_per_s}");
 
         let output_host: Vec<_> = self
             .open_cl_manager

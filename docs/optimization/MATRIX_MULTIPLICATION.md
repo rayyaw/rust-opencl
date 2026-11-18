@@ -27,7 +27,7 @@ Transposing the shared memory tile specifically caused performance to increase f
 
 ## Register tiling
 
-Tested only 2x2 tiling.
+Tested 2x2, 4x4, and 8x8 tiling.
 
 ## Loop unrolling
 
