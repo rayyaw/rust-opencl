@@ -3,7 +3,7 @@
 #ifndef RUST_AUTO_COMPILE
     // Retained for syntax highlighting
     #define BLOCK_WIDTH 16
-    #define OUTPUT_WIDTH 2
+    #define OUTPUT_WIDTH 4
     #define FLOAT_T half
 #endif
 

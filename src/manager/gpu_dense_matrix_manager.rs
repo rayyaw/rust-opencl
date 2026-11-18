@@ -28,7 +28,7 @@ impl GpuDenseMatrixManager {
     const KERNEL_BLOCK_WIDTH: usize = 16;
 
     const OPEN_CL_OUTPUT_WIDTH_KEY: &str = "OUTPUT_WIDTH";
-    const KERNEL_OUTPUT_WIDTH: usize = 2;
+    const KERNEL_OUTPUT_WIDTH: usize = 4;
 
     const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
     const OPEN_CL_DATATYPE_VAL: &str = "half";
