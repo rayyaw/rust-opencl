@@ -3,6 +3,7 @@
 
 ## Kernel optimizations
 - Switch to dynamic grid/block/local memory sizes which are computed by the host to achieve optimal performance
+- Look into packed f16 operations / packed memory reads+writes
 
 ## long term
 - PyTorch compatibility?
