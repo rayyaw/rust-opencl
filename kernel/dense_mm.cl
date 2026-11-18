@@ -24,14 +24,11 @@ kernel void dense_mm(
     size_t base_tile_y = get_local_id(1) * OUTPUT_WIDTH;
 
     // fixme: increase num elts along the m/n dimension to increase reuse
+    // look into 1 element per k dimension and N per m/n
     local FLOAT_T first_tile[OUTPUT_WIDTH * BLOCK_WIDTH][OUTPUT_WIDTH * BLOCK_WIDTH];
     local FLOAT_T second_tile[OUTPUT_WIDTH * BLOCK_WIDTH][OUTPUT_WIDTH * BLOCK_WIDTH];
-
-    // fixme: use more elements
-    FLOAT_T c00 = 0;
-    FLOAT_T c01 = 0;
-    FLOAT_T c10 = 0;
-    FLOAT_T c11 = 0;
+    
+    private FLOAT_T c[OUTPUT_WIDTH][OUTPUT_WIDTH];
 
     for (size_t k = 0; k < second_dim; k += BLOCK_WIDTH * OUTPUT_WIDTH) {
         // First matrix: reversed loading
@@ -83,24 +80,22 @@ kernel void dense_mm(
             FLOAT_T b1 =
                 second_tile[local_k][base_tile_x + 1];
 
-            c00 += a0 * b0;
-            c01 += a0 * b1;
-            c10 += a1 * b0;
-            c11 += a1 * b1;
+            c[0][0] += a0 * b0;
+            c[0][1] += a0 * b1;
+            c[1][0] += a1 * b0;
+            c[1][1] += a1 * b1;
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
     }
 
-    if (base_x < third_dim && base_y < first_dim)
-        result[base_y * third_dim + base_x] = c00;
-
-    if (base_x + 1 < third_dim && base_y < first_dim)
-        result[base_y * third_dim + base_x + 1] = c01;
-
-    if (base_x < third_dim && base_y + 1 < first_dim)
-        result[(base_y + 1) * third_dim + base_x] = c10;
-
-    if (base_x + 1 < third_dim && base_y + 1 < first_dim)
-        result[(base_y + 1) * third_dim + base_x + 1] = c11;
+    #pragma unroll
+    for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+        #pragma unroll
+        for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
+            if (base_x + dx < third_dim && base_y + dy < first_dim) {
+                result[(base_y + dy) * third_dim + (base_x + dx)] = c[dy][dx];
+            }
+        }
+    }
 }
