@@ -68,22 +68,26 @@ kernel void dense_mm(
 
         #pragma unroll 4
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
-            FLOAT_T a0 =
-                first_tile[base_tile_y][local_k];
+            private FLOAT_T a[OUTPUT_WIDTH];
+            private FLOAT_T b[OUTPUT_WIDTH];
 
-            FLOAT_T a1 =
-                first_tile[base_tile_y + 1][local_k];
+            #pragma unroll
+            for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
+                a[dy] = first_tile[base_tile_y + dy][local_k];
+            }
 
-            FLOAT_T b0 =
-                second_tile[local_k][base_tile_x];
+            #pragma unroll
+            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+                b[dx] = second_tile[local_k][base_tile_x + dx];
+            }
 
-            FLOAT_T b1 =
-                second_tile[local_k][base_tile_x + 1];
-
-            c[0][0] += a0 * b0;
-            c[0][1] += a0 * b1;
-            c[1][0] += a1 * b0;
-            c[1][1] += a1 * b1;
+            #pragma unroll
+            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+                #pragma unroll
+                for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
+                    c[dx][dy] += a[dx] * b[dy];
+                }
+            }
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
