@@ -5,7 +5,9 @@
     #define BLOCK_WIDTH 16
     #define OUTPUT_WIDTH 8
     #define FLOAT_T half
+    #define FLOAT_T2 half2
 #endif
+
 
 kernel void dense_mm(
     global FLOAT_T *result,
@@ -42,14 +44,19 @@ kernel void dense_mm(
         #pragma unroll
         for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
             #pragma unroll
-            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx += 2) {
                 size_t row = base_y + dy;
                 size_t col = k + base_tile_x + dx;
 
-                first_tile[base_tile_y + dy][base_tile_x + dx] =
-                    (row < first_dim && col < second_dim)
-                        ? first[row * second_dim + col]
-                        : (FLOAT_T)0;
+                FLOAT_T2 values = (FLOAT_T2)(0.0f);
+
+                if (row < first_dim && col + 1 < second_dim) {
+                    values = vload2(0, &first[row * second_dim + col]);
+                } else if (row < first_dim && col < second_dim) {
+                    values.s0 = first[row * second_dim + col];
+                }
+
+                vstore2(values, 0, &first_tile[base_tile_y + dy][base_tile_x + dx]);
             }
         }
 
@@ -57,21 +64,25 @@ kernel void dense_mm(
         #pragma unroll
         for (size_t dy = 0; dy < OUTPUT_WIDTH; dy++) {
             #pragma unroll
-            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx += 2) {
                 size_t row = k + base_tile_y + dy;
                 size_t col = base_x + dx;
 
-                second_tile[base_tile_y + dy][base_tile_x + dx] =
-                    (row < second_dim && col < third_dim)
-                        ? second[row * third_dim + col]
-                        : (FLOAT_T)0;
+                FLOAT_T2 values = (FLOAT_T2)(0.0f);
+
+                if (row < second_dim && col + 1 < third_dim) {
+                    values = vload2(0, &second[row * third_dim + col]);
+                } else if (row < second_dim && col < third_dim) {
+                    values.s0 = second[row * third_dim + col];
+                }
+
+                vstore2(values, 0, &second_tile[base_tile_y + dy][base_tile_x + dx]);
             }
         }
 
         barrier(CLK_LOCAL_MEM_FENCE);
 
-        size_t remaining_dim =
-            min((size_t)BLOCK_WIDTH * OUTPUT_WIDTH, second_dim - k);
+        size_t remaining_dim = min((size_t)BLOCK_WIDTH * OUTPUT_WIDTH, second_dim - k);
 
         #pragma unroll 4
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
@@ -84,11 +95,10 @@ kernel void dense_mm(
             }
 
             #pragma unroll
-            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
+            for (size_t dx = 0; dx < OUTPUT_WIDTH; dx ++) {
                 b[dx] = second_tile[local_k][base_tile_x + dx];
             }
 
-            // FIXME: this is wrong when OUTPUT_WIDTH != 2
             #pragma unroll
             for (size_t dx = 0; dx < OUTPUT_WIDTH; dx++) {
                 #pragma unroll

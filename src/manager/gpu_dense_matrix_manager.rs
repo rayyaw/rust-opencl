@@ -33,6 +33,8 @@ impl GpuDenseMatrixManager {
     const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
     const OPEN_CL_DATATYPE_VAL: &str = "half";
 
+    const OPEN_CL_DATATYPE2_KEY: &str = "FLOAT_T2";
+
     pub fn get() -> Arc<Self> {
         return Arc::clone(
             GPU_DENSE_MATRIX_MANAGER.get_or_init(|| Arc::new(Self::new(OpenClManager::get()))),
@@ -42,11 +44,13 @@ impl GpuDenseMatrixManager {
     pub fn new(open_cl_manager: Arc<OpenClManager>) -> GpuDenseMatrixManager {
         let stringified_block_width = GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH.to_string();
         let stringified_output_width = GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH.to_string();
+        let datatype2_val = format!("{}2", GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL);
 
         let kernel_defines: HashMap<&str, &str> = HashMap::from([
             (GpuDenseMatrixManager::OPEN_CL_BLOCK_SIZE_KEY, stringified_block_width.as_ref()),
             (GpuDenseMatrixManager::OPEN_CL_OUTPUT_WIDTH_KEY, stringified_output_width.as_ref()),
             (GpuDenseMatrixManager::OPEN_CL_DATATYPE_KEY, GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL),
+            (GpuDenseMatrixManager::OPEN_CL_DATATYPE2_KEY, &datatype2_val),
         ]);
 
         open_cl_manager
