@@ -27,8 +27,14 @@ impl GpuDenseMatrixManager {
     const OPEN_CL_BLOCK_SIZE_KEY: &str = "BLOCK_WIDTH";
     const KERNEL_BLOCK_WIDTH: usize = 16;
 
-    const OPEN_CL_OUTPUT_WIDTH_KEY: &str = "OUTPUT_WIDTH";
-    const KERNEL_OUTPUT_WIDTH: usize = 8;
+    const OPEN_CL_TILE_WIDTH_KEY: &str = "TILE_WIDTH";
+    const KERNEL_TILE_WIDTH: usize = 4;
+
+    const OPEN_CL_OUTPUT_X_KEY: &str = "OUTPUT_X";
+    const KERNEL_OUTPUT_X: usize = 8;
+
+    const OPEN_CL_OUTPUT_Y_KEY: &str = "OUTPUT_Y";
+    const KERNEL_OUTPUT_Y: usize = 8;
 
     const OPEN_CL_DATATYPE_KEY: &str = "FLOAT_T";
     const OPEN_CL_DATATYPE_VAL: &str = "half";
@@ -43,12 +49,19 @@ impl GpuDenseMatrixManager {
 
     pub fn new(open_cl_manager: Arc<OpenClManager>) -> GpuDenseMatrixManager {
         let stringified_block_width = GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH.to_string();
-        let stringified_output_width = GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH.to_string();
+        let stringified_tile_width = GpuDenseMatrixManager::KERNEL_TILE_WIDTH.to_string();
+        let stringified_output_x = GpuDenseMatrixManager::KERNEL_OUTPUT_X.to_string();
+        let stringified_output_y = GpuDenseMatrixManager::KERNEL_OUTPUT_Y.to_string();
+
         let datatype2_val = format!("{}2", GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL);
 
         let kernel_defines: HashMap<&str, &str> = HashMap::from([
             (GpuDenseMatrixManager::OPEN_CL_BLOCK_SIZE_KEY, stringified_block_width.as_ref()),
-            (GpuDenseMatrixManager::OPEN_CL_OUTPUT_WIDTH_KEY, stringified_output_width.as_ref()),
+
+            (GpuDenseMatrixManager::OPEN_CL_TILE_WIDTH_KEY, stringified_tile_width.as_ref()),
+            (GpuDenseMatrixManager::OPEN_CL_OUTPUT_X_KEY, stringified_output_x.as_ref()),
+            (GpuDenseMatrixManager::OPEN_CL_OUTPUT_Y_KEY, stringified_output_y.as_ref()),
+
             (GpuDenseMatrixManager::OPEN_CL_DATATYPE_KEY, GpuDenseMatrixManager::OPEN_CL_DATATYPE_VAL),
             (GpuDenseMatrixManager::OPEN_CL_DATATYPE2_KEY, &datatype2_val),
         ]);
@@ -97,8 +110,8 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         };
 
         let global_work_size = [
-            div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
-            div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_WIDTH), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_Y), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_X), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
         ];
 
         debug!("kernel execution started with global work size of {:?}. m = {first_dim}, k = {second_dim}, n = {third_dim}", global_work_size);
