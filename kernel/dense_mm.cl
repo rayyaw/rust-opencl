@@ -6,7 +6,7 @@
 
     #define TILE_WIDTH 4
     #define OUTPUT_X 8
-    #define OUTPUT_Y 8
+    #define OUTPUT_Y 4
 
     #define FLOAT_T half
     #define FLOAT_T2 half2
@@ -29,8 +29,6 @@ kernel void dense_mm(
     size_t base_tile_x = get_local_id(0) * OUTPUT_X;
     size_t base_tile_y = get_local_id(1) * OUTPUT_Y;
 
-    // fixme: increase num elts along the m/n dimension to increase reuse
-    // look into 1 element per k dimension and N per m/n
     local FLOAT_T first_tile[OUTPUT_Y * BLOCK_WIDTH][TILE_WIDTH * BLOCK_WIDTH];
     local FLOAT_T second_tile[TILE_WIDTH * BLOCK_WIDTH][OUTPUT_X * BLOCK_WIDTH];
     
@@ -118,9 +116,9 @@ kernel void dense_mm(
     }
 
     #pragma unroll
-    for (size_t dx = 0; dx < OUTPUT_X; dx++) {
+    for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
         #pragma unroll
-        for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
+        for (size_t dx = 0; dx < OUTPUT_X; dx++) {
             if (base_x + dx < third_dim && base_y + dy < first_dim) {
                 result[(base_y + dy) * third_dim + (base_x + dx)] = c[dy][dx];
             }

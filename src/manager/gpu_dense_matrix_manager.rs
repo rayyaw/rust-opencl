@@ -110,8 +110,8 @@ impl DenseMatrixManager for GpuDenseMatrixManager {
         };
 
         let global_work_size = [
-            div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_Y), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
-            div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_X), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(third_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_X), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
+            div_ceil(div_ceil(first_dim, GpuDenseMatrixManager::KERNEL_OUTPUT_Y), GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH) * GpuDenseMatrixManager::KERNEL_BLOCK_WIDTH,
         ];
 
         debug!("kernel execution started with global work size of {:?}. m = {first_dim}, k = {second_dim}, n = {third_dim}", global_work_size);

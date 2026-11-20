@@ -27,7 +27,11 @@ Transposing the shared memory tile specifically caused performance to increase f
 
 ## Register tiling
 
-Tested 2x2, 4x4, and 8x8 tiling.
+Tested 2x2, 4x4, and 8x8 tiling. 8x8 tiling offered the best performance but was shared memory limited.
+
+As a result, I switched to rectangular tiles with 8x8 output and loading 4 matrix elements at once (which decreases shared memory usage without reducing reuse).
+
+4x8 and 8x4 tiles were tested and offered lower performance.
 
 ## Loop unrolling
 
