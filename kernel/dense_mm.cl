@@ -6,7 +6,7 @@
 
     #define TILE_WIDTH 4
     #define OUTPUT_X 8
-    #define OUTPUT_Y 4
+    #define OUTPUT_Y 8
 
     #define FLOAT_T half
     #define FLOAT_T2 half2
@@ -91,7 +91,7 @@ kernel void dense_mm(
         #pragma unroll 4
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
             private FLOAT_T a[OUTPUT_Y];
-            private FLOAT_T2 b[OUTPUT_X];
+            private FLOAT_T2 b[OUTPUT_X / 2];
 
             #pragma unroll
             for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
