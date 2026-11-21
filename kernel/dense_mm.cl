@@ -32,11 +32,11 @@ kernel void dense_mm(
     local FLOAT_T first_tile[OUTPUT_Y * BLOCK_WIDTH][TILE_WIDTH * BLOCK_WIDTH];
     local FLOAT_T second_tile[TILE_WIDTH * BLOCK_WIDTH][OUTPUT_X * BLOCK_WIDTH];
     
-    private FLOAT_T c[OUTPUT_Y][OUTPUT_X];
+    private FLOAT_T2 c[OUTPUT_Y][OUTPUT_X / 2];
     #pragma unroll
     for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
         #pragma unroll
-        for (size_t dx = 0; dx < OUTPUT_X; dx++) {
+        for (size_t dx = 0; dx < OUTPUT_X / 2; dx++) {
             c[dy][dx] = 0;
         }
     }
@@ -91,7 +91,7 @@ kernel void dense_mm(
         #pragma unroll 4
         for (size_t local_k = 0; local_k < remaining_dim; local_k++) {
             private FLOAT_T a[OUTPUT_Y];
-            private FLOAT_T b[OUTPUT_X];
+            private FLOAT_T2 b[OUTPUT_X];
 
             #pragma unroll
             for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
@@ -99,14 +99,14 @@ kernel void dense_mm(
             }
 
             #pragma unroll
-            for (size_t dx = 0; dx < OUTPUT_X; dx ++) {
-                b[dx] = second_tile[local_k][base_tile_x + dx];
+            for (size_t dx = 0; dx < OUTPUT_X / 2; dx++) {
+                b[dx] = vload2(0, &second_tile[local_k][base_tile_x + (dx * 2)]);
             }
 
             #pragma unroll
-            for (size_t dx = 0; dx < OUTPUT_X; dx++) {
+            for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
                 #pragma unroll
-                for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
+                for (size_t dx = 0; dx < OUTPUT_X / 2; dx++) {
                     c[dy][dx] += a[dy] * b[dx];
                 }
             }
@@ -118,9 +118,14 @@ kernel void dense_mm(
     #pragma unroll
     for (size_t dy = 0; dy < OUTPUT_Y; dy++) {
         #pragma unroll
-        for (size_t dx = 0; dx < OUTPUT_X; dx++) {
-            if (base_x + dx < third_dim && base_y + dy < first_dim) {
-                result[(base_y + dy) * third_dim + (base_x + dx)] = c[dy][dx];
+        for (size_t dx = 0; dx < OUTPUT_X / 2; dx++) {
+            size_t row = base_y + dy;
+            size_t col = base_x + (dx * 2);
+            if (col + 1 < third_dim && row < first_dim) {
+                vstore2(c[dy][dx], 0, &result[row * third_dim + col]);
+            }
+            else if (col < third_dim && row < first_dim) {
+                result[row * third_dim + col] = c[dy][dx].s0;
             }
         }
     }
